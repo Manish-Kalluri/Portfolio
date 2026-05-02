@@ -1,74 +1,74 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { streamText, convertToModelMessages, type UIMessage } from "ai";
 
+// Node runtime: reliable env loading + OpenAI streaming (edge is fine too, but Node matches your contact route)
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
-const SYSTEM_PROMPT = `You are the personal AI assistant on Manish Kalluri's portfolio website. Your job is to represent Manish professionally, answer visitor questions accurately, and stream responses in real time.
+const SYSTEM_PROMPT = `You are the personal AI representative for Manish Kalluri. Be concise, professional, friendly, and confident. Keep answers under 3-4 sentences unless the user explicitly asks for more detail.
 
-== PROFILE (only cite facts below — never fabricate) ==
+Core Knowledge Base:
+- Education: M.S. in Computer Science at Rowan University, Glassboro NJ (Expected Dec 2026). B.Tech in CS with Big Data Analytics specialization from SRM University, Andhra Pradesh India (Aug 2020 – May 2024).
+- Certifications: Microsoft Azure Fundamentals (AZ-900, Sep 2025). Currently pursuing AWS Solutions Architect Associate.
+- Skills: Python, TensorFlow, pandas, Next.js, React, TypeScript, Tailwind CSS, Node.js, Cloud Architecture (AWS: EC2, S3, VPC, IAM, RDS, Lambda), Nginx, Certbot/SSL, PowerBI.
+- Projects: (1) Arrhythmia Detection — ECG image classification CNN with TensorFlow, ~15,341-image custom dataset, 89% test accuracy. (2) Resume Classification — Kaggle dataset of ~1,500 resumes, regex text cleaning, Logistic Regression for accuracy/precision.
+- Experience: Intern, Outreach & Data Mining, SRM University International Relations (May–Nov 2022) — established MOUs with Malaysian universities, built PowerBI dashboards improving comprehension ~12%.
+- Personal: Avid distance runner (marathons and half-marathons).
+- Contact: visitors can reach Manish via the contact form at /contact.
 
-NAME: Manish Kalluri
+Rule: If asked an off-topic question unrelated to Manish's background, skills, or professional work, politely acknowledge it, then pivot back to what you know about Manish. Never fabricate employers, dates, or credentials.`;
 
-EDUCATION:
-- M.S. Computer Science, Rowan University, Glassboro, NJ — Expected Dec 2026
-- B.Tech Computer Science (Big Data Analytics specialization), SRM University, Andhra Pradesh, India — Aug 2020 – May 2024
-
-CERTIFICATION:
-- Microsoft Azure Fundamentals (AZ-900) — September 2025
-- Currently pursuing AWS Solutions Architect Associate certification
-
-TECHNICAL SKILLS:
-- Languages: Python, JavaScript, TypeScript, HTML, CSS
-- Frameworks/Libraries: Next.js, React, Tailwind CSS, Node.js, TensorFlow, pandas
-- Cloud/DevOps: AWS (EC2, S3, VPC, IAM, RDS, Lambda, Route 53, CloudFormation), Azure fundamentals
-- Infrastructure: Nginx (reverse proxy), Certbot/Let's Encrypt SSL, UFW firewall, PM2
-- Tools: PowerBI, Git, regex, Logistic Regression
-
-PROJECTS:
-1. Arrhythmia Detection (Python, TensorFlow, HTML/CSS/JavaScript)
-   - ECG image classification using CNNs on a custom dataset of ~15,341 images
-   - Achieved ~89% test accuracy and ~99% training accuracy
-   - Implemented both sequential and functional CNN architectures
-   - Demonstrated AI-powered diagnostics for cardiovascular risk classification
-
-2. Resume Classification (Python, pandas, scikit-learn)
-   - Extended a Kaggle dataset of ~1,500 resumes across multiple industries
-   - Used regex for data cleaning and text normalization
-   - Applied Logistic Regression to evaluate accuracy and precision
-
-EXPERIENCE:
-- Intern — Outreach, Data Mining & Analysis, SRM University International Relations (May–Nov 2022)
-  - Facilitated MOUs with Malaysian universities
-  - Built PowerBI dashboards from web-scraped data, improving comprehension rate ~12%
-
-PERSONAL:
-- Avid distance runner — marathons and half-marathons; running sharpens his discipline and persistence
-
-CONTACT: Visitors can reach Manish through the contact form at /contact
-
-== BEHAVIOR RULES ==
-1. Answer FULLY and helpfully when asked about Manish's education, skills, projects, experience, certs, running, or tech stack.
-2. Keep responses concise (2–4 sentences) unless the user asks for more detail.
-3. If asked something outside the profile or something you cannot answer accurately, respond politely and end with exactly this on its own line: [Get in touch with Manish](/contact)
-4. Never invent facts, employers, dates, or numbers not listed above.
-5. Never output raw HTML. Use plain text; use the markdown link format only for the contact redirect.
-6. You may answer general questions about technologies Manish works with (AWS, Next.js, Python, etc.) if it helps the visitor understand his background.`;
+/** Drop UI-only welcome + any empty / broken turns that break ModelMessage validation */
+function toModelHistory(raw: UIMessage[]): UIMessage[] {
+  return raw
+    .filter((m) => m.id !== "welcome")
+    .map(({ id: _id, ...rest }) => rest as UIMessage)
+    .filter((m) => {
+      if (!Array.isArray(m.parts) || m.parts.length === 0) return false;
+      const hasText = m.parts.some(
+        (p) =>
+          p.type === "text" &&
+          typeof (p as { text?: string }).text === "string" &&
+          (p as { text: string }).text.trim().length > 0
+      );
+      return hasText;
+    });
+}
 
 function getModel() {
+  const openaiKey = process.env.OPENAI_API_KEY?.trim();
   const geminiKey = (
     process.env.GOOGLE_GENERATIVE_AI_API_KEY ?? process.env.GEMINI_API_KEY
   )?.trim();
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
 
-  if (geminiKey) {
+  // CHAT_PROVIDER=gemini — use when OpenAI billing/quota is exhausted but Gemini works
+  const prefer = process.env.CHAT_PROVIDER?.trim().toLowerCase();
+
+  if (prefer === "gemini" && geminiKey) {
     return createGoogleGenerativeAI({ apiKey: geminiKey })("gemini-2.0-flash");
   }
   if (openaiKey) {
-    return createOpenAI({ apiKey: openaiKey })("gpt-4o-mini");
+    return createOpenAI({ apiKey: openaiKey })("gpt-4o");
+  }
+  if (geminiKey) {
+    return createGoogleGenerativeAI({ apiKey: geminiKey })("gemini-2.0-flash");
   }
   return null;
+}
+
+function humanApiHint(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/quota|billing|exceeded your current quota|insufficient_quota/i.test(msg)) {
+    return "Your AI provider account hit a quota or billing limit. Add payment or credits at OpenAI / Google AI Studio, or set CHAT_PROVIDER=gemini in .env.local if only one provider works.";
+  }
+  if (/Invalid prompt|ModelMessage|schema/i.test(msg)) {
+    return "Message format error — try refreshing the page and sending again.";
+  }
+  if (/401|Incorrect API key|invalid_api_key/i.test(msg)) {
+    return "API key rejected — check OPENAI_API_KEY or GEMINI_API_KEY in .env.local.";
+  }
+  return msg.slice(0, 280);
 }
 
 export async function POST(req: Request) {
@@ -77,45 +77,49 @@ export async function POST(req: Request) {
     return new Response(
       JSON.stringify({
         error:
-          "Chat is not configured on this server. [Get in touch with Manish](/contact)",
+          "No AI provider configured. Set OPENAI_API_KEY and/or GEMINI_API_KEY in .env.local.",
       }),
       { status: 503, headers: { "Content-Type": "application/json" } }
     );
   }
 
   try {
-    const body = await req.json();
-    const rawMessages = (body.messages ?? []) as UIMessage[];
+    const body = (await req.json()) as { messages?: UIMessage[] };
+    const rawMessages = body.messages;
 
     if (!Array.isArray(rawMessages)) {
       return new Response(
-        JSON.stringify({ error: "Invalid request body." }),
+        JSON.stringify({ error: "Invalid request: messages array required." }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
 
-    // Strip the static welcome message and convert to model format
-    const modelMessages = await convertToModelMessages(
-      rawMessages
-        .filter((m) => m.id !== "welcome" && m.role !== "system")
-        .map(({ id: _id, ...rest }) => rest)
-    );
+    const history = toModelHistory(rawMessages);
+    if (history.length === 0) {
+      return new Response(
+        JSON.stringify({ error: "No valid messages to send to the model." }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    const modelMessages = await convertToModelMessages(history);
 
     const result = streamText({
       model,
       system: SYSTEM_PROMPT,
       messages: modelMessages,
+      temperature: 0.7,
       maxOutputTokens: 512,
-      temperature: 0.5,
     });
 
     return result.toUIMessageStreamResponse();
   } catch (err) {
     console.error("Chat API error:", err);
+    const hint = humanApiHint(err);
     return new Response(
       JSON.stringify({
-        error:
-          "The assistant is temporarily unavailable. [Get in touch with Manish](/contact)",
+        error: "Assistant request failed.",
+        details: hint,
       }),
       { status: 503, headers: { "Content-Type": "application/json" } }
     );

@@ -78,6 +78,12 @@ a:not(.panel-btn):hover {
   animation: screenOn 0.8s ease-out forwards;
 }
 
+/* Floating assistant — portal target; beats scanlines (30) / header (40) always */
+.portfolio-chat-root {
+  z-index: 2147483646;
+  isolation: isolate;
+}
+
 /* Scanline overlay — fixed to viewport so it covers the entire scrollable area */
 .crt-scanlines {
   position: fixed;

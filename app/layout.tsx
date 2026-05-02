@@ -37,6 +37,7 @@ export default function RootLayout({
           </main>
           <Footer />
         </div>
+        {/* Chat last in <body>: paints above crt-scanlines (z-30) and main (z-20) */}
         <ChatWidgetClient />
       </body>
     </html>

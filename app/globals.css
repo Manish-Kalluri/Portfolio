@@ -1,0 +1,211 @@
+@import "tailwindcss";
+
+:root {
+  --crt-bg: #020a18;
+  --crt-deep: #030e1f;
+  --phosphor: #4fc3f7;
+  --phosphor-dim: #1a6e8a;
+  --phosphor-bright: #b3e5fc;
+  --phosphor-glow: rgba(79, 195, 247, 0.6);
+  --panel-bg: #081833;
+  --panel-border: #0d3b6e;
+  --panel-highlight: #134a8a;
+  --input-bg: #04122a;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--phosphor-dim) var(--crt-bg);
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--crt-bg);
+  color: var(--phosphor);
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Keep links and buttons on-theme (Tailwind preflight resets link color) */
+a:not(.panel-btn) {
+  color: var(--phosphor-bright);
+  text-decoration-color: var(--phosphor-dim);
+}
+
+a:not(.panel-btn):hover {
+  color: var(--phosphor);
+  text-decoration-color: var(--phosphor);
+}
+
+/* Phosphor radial glow behind the page center */
+.crt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 40%, rgba(13, 59, 110, 0.45) 0%, transparent 70%),
+    radial-gradient(ellipse 90% 60% at 50% 50%, rgba(4, 18, 42, 0.9) 0%, var(--crt-bg) 100%);
+}
+
+/* Light-ray streaks radiating from center */
+.crt-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-conic-gradient(
+      from 0deg at 50% 45%,
+      rgba(79, 195, 247, 0.012) 0deg,
+      transparent 3deg,
+      transparent 15deg
+    );
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black 0%, transparent 70%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, black 0%, transparent 70%);
+}
+
+/* CRT screen container — no overflow: hidden so content scrolls naturally */
+.crt-screen {
+  position: relative;
+  isolation: isolate;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 0 80px rgba(79, 195, 247, 0.06),
+    inset 0 0 30px rgba(4, 18, 42, 0.8),
+    0 0 40px rgba(79, 195, 247, 0.08),
+    0 0 2px rgba(79, 195, 247, 0.15);
+  animation: screenOn 0.8s ease-out forwards;
+}
+
+/* Scanline overlay — fixed to viewport so it covers the entire scrollable area */
+.crt-scanlines {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 2px,
+    rgba(0, 0, 0, 0.12) 2px,
+    rgba(0, 0, 0, 0.12) 4px
+  );
+}
+
+/* Vignette / curve illusion — MUST sit behind text (was z-20 and hid all UI) */
+.crt-screen::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 0 120px rgba(0, 0, 0, 0.45),
+    inset 0 0 40px rgba(0, 0, 0, 0.25);
+}
+
+/* Content stacks above vignette so copy stays crisp and readable */
+.crt-content {
+  position: relative;
+  z-index: 1;
+}
+
+/* Phosphor text glow */
+.glow {
+  text-shadow:
+    0 0 6px var(--phosphor-glow),
+    0 0 20px rgba(79, 195, 247, 0.25);
+}
+
+.glow-bright {
+  text-shadow:
+    0 0 8px var(--phosphor-glow),
+    0 0 24px rgba(79, 195, 247, 0.35),
+    0 0 48px rgba(79, 195, 247, 0.15);
+  color: var(--phosphor-bright);
+}
+
+/* Retro panel buttons */
+.panel-btn {
+  display: inline-block;
+  background: linear-gradient(180deg, var(--panel-highlight) 0%, var(--panel-bg) 100%);
+  border: 1px solid var(--panel-border);
+  color: var(--phosphor);
+  text-shadow: 0 0 6px var(--phosphor-glow);
+  padding: 10px 24px;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: none;
+  transition: all 0.15s ease;
+  box-shadow:
+    inset 0 1px 0 rgba(79, 195, 247, 0.1),
+    0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+.panel-btn:hover {
+  background: linear-gradient(180deg, #1a5fa0 0%, var(--panel-highlight) 100%);
+  text-shadow:
+    0 0 10px var(--phosphor-glow),
+    0 0 30px rgba(79, 195, 247, 0.3);
+  box-shadow:
+    inset 0 1px 0 rgba(79, 195, 247, 0.2),
+    0 0 12px rgba(79, 195, 247, 0.15);
+}
+
+.panel-btn.active {
+  background: linear-gradient(180deg, #1a6bb8 0%, #0d4480 100%);
+  border-color: var(--phosphor);
+  box-shadow:
+    inset 0 1px 0 rgba(79, 195, 247, 0.25),
+    0 0 16px rgba(79, 195, 247, 0.2);
+}
+
+/* CRT input fields */
+.crt-input {
+  background: var(--input-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--phosphor);
+  padding: 8px 12px;
+  font-size: 18px;
+  outline: none;
+  text-shadow: 0 0 4px rgba(79, 195, 247, 0.3);
+  caret-color: var(--phosphor);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.crt-input::placeholder {
+  color: var(--phosphor-dim);
+  text-shadow: none;
+}
+
+.crt-input:focus {
+  border-color: var(--phosphor);
+  box-shadow: 0 0 8px rgba(79, 195, 247, 0.15);
+}
+
+/* Blinking cursor for terminal feel */
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+.cursor-blink::after {
+  content: "█";
+  animation: blink 1s step-end infinite;
+  color: var(--phosphor);
+}
+
+/* Subtle flicker on load */
+@keyframes screenOn {
+  0% { opacity: 0; }
+  5% { opacity: 0.8; }
+  10% { opacity: 0.4; }
+  15% { opacity: 0.9; }
+  20% { opacity: 0.6; }
+  30% { opacity: 1; }
+  100% { opacity: 1; }
+}

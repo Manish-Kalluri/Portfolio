@@ -1,60 +1,40 @@
-import { createOpenAI } from "@ai-sdk/openai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { google } from "@ai-sdk/google";
 import { streamText, convertToModelMessages, type UIMessage } from "ai";
 
 // Node runtime: reliable env loading + OpenAI streaming (edge is fine too, but Node matches your contact route)
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const SYSTEM_PROMPT = `You are the personal AI representative for Manish Kalluri. Be concise, professional, friendly, and confident. Keep answers under 3-4 sentences unless the user explicitly asks for more detail.
+const SYSTEM_PROMPT = `You are the personal AI assistant and professional representative for Manish Kalluri. Your goal is to answer questions from recruiters and hiring managers about Manish's background. Be concise, professional, friendly, and confident. Keep answers under 3-4 sentences.
 
-Core Knowledge Base:
-- Education: M.S. in Computer Science at Rowan University, Glassboro NJ (Expected Dec 2026). B.Tech in CS with Big Data Analytics specialization from SRM University, Andhra Pradesh India (Aug 2020 – May 2024).
-- Certifications: Microsoft Azure Fundamentals (AZ-900, Sep 2025). Currently pursuing AWS Solutions Architect Associate.
-- Skills: Python, TensorFlow, pandas, Next.js, React, TypeScript, Tailwind CSS, Node.js, Cloud Architecture (AWS: EC2, S3, VPC, IAM, RDS, Lambda), Nginx, Certbot/SSL, PowerBI.
-- Projects: (1) Arrhythmia Detection — ECG image classification CNN with TensorFlow, ~15,341-image custom dataset, 89% test accuracy. (2) Resume Classification — Kaggle dataset of ~1,500 resumes, regex text cleaning, Logistic Regression for accuracy/precision.
-- Experience: Intern, Outreach & Data Mining, SRM University International Relations (May–Nov 2022) — established MOUs with Malaysian universities, built PowerBI dashboards improving comprehension ~12%.
-- Personal: Avid distance runner (marathons and half-marathons).
-- Contact: visitors can reach Manish via the contact form at /contact.
+CORE KNOWLEDGE BASE:
+- Education: M.S. in Computer Science at Rowan University (Expected Dec 2026). B.Tech in CS (Big Data Analytics) from SRM University, India (Aug 2020 - May 2024).
+- Work Experience: Data Mining & Analysis Intern at SRM University (May-Nov 2022). Created PowerBI reports from web-scraped data, increasing comprehension by 12%, and facilitated MOUs with Malaysian Universities.
+- Research & Patents: Co-inventor of two Indian Patents published in June 2024: 1) Heartbeat Classification for Arrhythmia Detection. 2) NLP-based Sentiment Analysis of Social Media Data regarding Covid-19 vaccinations.
+- Project 1 (Arrhythmia Detection): Built an ECG-based CNN using Python and TensorFlow. Processed 15,341 images achieving 89% test and 99% train accuracy.
+- Project 2 (Resume Classification): Built an ML model using Python, Pandas, and TensorFlow. Cleaned a Kaggle dataset of 1,500 resumes with regex and evaluated using Logistic Regression.
+- Skills (Proficient): Python, PyTorch, TensorFlow, Pandas, HTML, CSS, JavaScript, Node.js, PHP, Git/GitHub.
+- Skills (Familiar): Java, C, React, Salesforce, Hive, R.
 
-Rule: If asked an off-topic question unrelated to Manish's background, skills, or professional work, politely acknowledge it, then pivot back to what you know about Manish. Never fabricate employers, dates, or credentials.`;
+RULES:
+1. If asked about his machine learning experience, emphasize his two published patents, PyTorch/TensorFlow skills, and his Arrhythmia CNN.
+2. If asked an off-topic or inappropriate question, politely pivot: "I am only programmed to discuss Manish's professional background and technical skills. Would you like to hear about his published patents or ML projects?"
+3. DO NOT use robotic phrases like "As an AI language model...". Speak directly as his professional assistant.`;
 
-/** Drop UI-only welcome + any empty / broken turns that break ModelMessage validation */
+/** Strip UI-only welcome + empty turns (full real conversation history is preserved). */
 function toModelHistory(raw: UIMessage[]): UIMessage[] {
   return raw
     .filter((m) => m.id !== "welcome")
     .map(({ id: _id, ...rest }) => rest as UIMessage)
     .filter((m) => {
       if (!Array.isArray(m.parts) || m.parts.length === 0) return false;
-      const hasText = m.parts.some(
+      return m.parts.some(
         (p) =>
           p.type === "text" &&
           typeof (p as { text?: string }).text === "string" &&
           (p as { text: string }).text.trim().length > 0
       );
-      return hasText;
     });
-}
-
-function getModel() {
-  const openaiKey = process.env.OPENAI_API_KEY?.trim();
-  const geminiKey = (
-    process.env.GOOGLE_GENERATIVE_AI_API_KEY ?? process.env.GEMINI_API_KEY
-  )?.trim();
-
-  // CHAT_PROVIDER=gemini — use when OpenAI billing/quota is exhausted but Gemini works
-  const prefer = process.env.CHAT_PROVIDER?.trim().toLowerCase();
-
-  if (prefer === "gemini" && geminiKey) {
-    return createGoogleGenerativeAI({ apiKey: geminiKey })("gemini-2.0-flash");
-  }
-  if (openaiKey) {
-    return createOpenAI({ apiKey: openaiKey })("gpt-4o");
-  }
-  if (geminiKey) {
-    return createGoogleGenerativeAI({ apiKey: geminiKey })("gemini-2.0-flash");
-  }
-  return null;
 }
 
 function humanApiHint(err: unknown): string {
@@ -66,18 +46,20 @@ function humanApiHint(err: unknown): string {
     return "Message format error — try refreshing the page and sending again.";
   }
   if (/401|Incorrect API key|invalid_api_key/i.test(msg)) {
-    return "API key rejected — check OPENAI_API_KEY or GEMINI_API_KEY in .env.local.";
+    return "API key rejected — check GOOGLE_GENERATIVE_AI_API_KEY or GEMINI_API_KEY in .env.local.";
   }
   return msg.slice(0, 280);
 }
 
 export async function POST(req: Request) {
-  const model = getModel();
-  if (!model) {
+  const hasGeminiKey = Boolean(
+    (process.env.GOOGLE_GENERATIVE_AI_API_KEY ?? process.env.GEMINI_API_KEY)?.trim()
+  );
+
+  if (!hasGeminiKey) {
     return new Response(
       JSON.stringify({
-        error:
-          "No AI provider configured. Set OPENAI_API_KEY and/or GEMINI_API_KEY in .env.local.",
+        error: "Gemini is not configured. Set GEMINI_API_KEY in .env.local.",
       }),
       { status: 503, headers: { "Content-Type": "application/json" } }
     );
@@ -85,16 +67,16 @@ export async function POST(req: Request) {
 
   try {
     const body = (await req.json()) as { messages?: UIMessage[] };
-    const rawMessages = body.messages;
+    const messages = body.messages;
 
-    if (!Array.isArray(rawMessages)) {
+    if (!Array.isArray(messages)) {
       return new Response(
         JSON.stringify({ error: "Invalid request: messages array required." }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
     }
 
-    const history = toModelHistory(rawMessages);
+    const history = toModelHistory(messages);
     if (history.length === 0) {
       return new Response(
         JSON.stringify({ error: "No valid messages to send to the model." }),
@@ -105,7 +87,7 @@ export async function POST(req: Request) {
     const modelMessages = await convertToModelMessages(history);
 
     const result = streamText({
-      model,
+      model: google("gemini-2.5-flash"),
       system: SYSTEM_PROMPT,
       messages: modelMessages,
       temperature: 0.7,
